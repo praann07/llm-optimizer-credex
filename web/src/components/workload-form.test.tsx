@@ -20,7 +20,7 @@ describe("WorkloadForm", () => {
     document.body.append(container);
     root = createRoot(container);
     setItemSpy = vi
-      .spyOn(Storage.prototype, "setItem")
+      .spyOn(Object.getPrototypeOf(window.localStorage), "setItem")
       .mockImplementation(() => {
         throw new DOMException("Storage quota exceeded", "QuotaExceededError");
       });

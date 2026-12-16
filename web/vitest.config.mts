@@ -7,9 +7,22 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "server-only": fileURLToPath(
+        new URL("./src/test-stubs/server-only.ts", import.meta.url),
+      ),
     },
   },
+  css: {
+    postcss: { plugins: [] },
+  },
   test: {
-    environment: "node",
+    environment: "jsdom",
+    css: false,
+    setupFiles: ["./src/test-setup.ts"],
+    environmentOptions: {
+      jsdom: {
+        url: "http://localhost:3000",
+      },
+    },
   },
 });

@@ -47,8 +47,11 @@ describe("inspectEnvironment", () => {
 
   it("does not treat unrelated inherited credentials as project configuration", () => {
     const script = resolve("scripts/check-env.mjs");
+    // Run from a temp directory that has no .env.local so inherited env vars
+    // are the only source — the script must delete them before loading.
+    const tmpDir = resolve("../.playwright-mcp");
     const result = spawnSync(process.execPath, [script], {
-      cwd: process.cwd(),
+      cwd: tmpDir,
       encoding: "utf8",
       env: {
         PATH: process.env.PATH,
