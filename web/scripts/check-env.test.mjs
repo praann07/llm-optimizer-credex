@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { inspectEnvironment } from "./check-env.mjs";
 
 const validEnvironment = {
@@ -49,7 +51,7 @@ describe("inspectEnvironment", () => {
     const script = resolve("scripts/check-env.mjs");
     // Run from a temp directory that has no .env.local so inherited env vars
     // are the only source — the script must delete them before loading.
-    const tmpDir = resolve("../.playwright-mcp");
+    const tmpDir = mkdtempSync(join(tmpdir(), "check-env-"));
     const result = spawnSync(process.execPath, [script], {
       cwd: tmpDir,
       encoding: "utf8",
@@ -60,6 +62,8 @@ describe("inspectEnvironment", () => {
         SUPABASE_SERVICE_ROLE_KEY: "unrelated-inherited-test-value",
       },
     });
+
+    rmSync(tmpDir, { recursive: true, force: true });
 
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("SUPABASE_URL: missing");
