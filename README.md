@@ -8,7 +8,7 @@ This project is building a free web app that estimates LLM workload costs and co
 
 ## Quick start
 
-Requires Node.js 22.12 or newer and npm.
+Requires Node.js 22.22, 24.15, or newer and npm.
 
 ```bash
 npm --prefix web ci
