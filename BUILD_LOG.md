@@ -11,7 +11,7 @@ Hours are placeholders for candidate confirmation. Entries must be reconciled wi
 
 ## Day 2 — 2026-12-17
 **Hours worked:** [Candidate confirmation required]
-**Shipped today:** [Record from git log after work is complete.]
+**Shipped today:** Guarded plain-English intake: endpoint, draft normalizer, Supabase-backed rate limit and daily spend guard, and the form hook that fills editable workload lines. 55 tests pass.
 **Learned:** [Record an observed lesson.]
 **Stuck on:** [Record actual blocker or "None."]
 **Tomorrow:** [Record next milestone.]
