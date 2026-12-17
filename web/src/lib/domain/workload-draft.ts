@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { modelCatalog } from "@/lib/catalog/catalog";
+import { INFERRED_FIELD_NAMES } from "@/lib/domain/intake";
 import {
   qualityRequirements,
   taskTypes,
@@ -8,6 +9,52 @@ import {
 } from "@/lib/domain/workload";
 
 const draftLineSchema = z
+  .object({
+    id: z.string().min(1).max(100),
+    providerId: z.string().max(100),
+    modelId: z.string().max(150),
+    requestsPerMonth: z.string().max(20),
+    inputTokensPerRequest: z.string().max(20),
+    outputTokensPerRequest: z.string().max(20),
+    taskType: z.union([z.enum(taskTypes), z.literal("")]),
+    qualityRequirement: z.union([
+      z.enum(qualityRequirements),
+      z.literal(""),
+    ]),
+    repeatedPrefixPercent: z.string().max(6),
+    batchEligiblePercent: z.string().max(6),
+    inferredFields: z.array(z.enum(INFERRED_FIELD_NAMES)).max(9),
+  })
+  .strict()
+  .superRefine((line, context) => {
+    for (const field of line.inferredFields) {
+      if (line[field] === "") {
+        context.addIssue({
+          code: "custom",
+          message: "Blank values cannot be marked as inferred.",
+          path: ["inferredFields"],
+        });
+      }
+    }
+    if (new Set(line.inferredFields).size !== line.inferredFields.length) {
+      context.addIssue({
+        code: "custom",
+        message: "Inferred field names must be unique.",
+        path: ["inferredFields"],
+      });
+    }
+  });
+
+export const workloadDraftSchema = z
+  .object({
+    version: z.literal(2),
+    description: z.string().max(2_000),
+    lines: z.array(draftLineSchema).min(1).max(10),
+    reviewStatus: z.enum(["none", "pending", "reviewed"]).default("none"),
+  })
+  .strict();
+
+const legacyDraftLineSchema = z
   .object({
     id: z.string().min(1).max(100),
     providerId: z.string().min(1).max(100),
@@ -22,11 +69,11 @@ const draftLineSchema = z
   })
   .strict();
 
-export const workloadDraftSchema = z
+const legacyWorkloadDraftSchema = z
   .object({
     version: z.literal(1),
     description: z.string().max(2_000),
-    lines: z.array(draftLineSchema).min(1).max(10),
+    lines: z.array(legacyDraftLineSchema).min(1).max(10),
   })
   .strict();
 
@@ -48,17 +95,19 @@ export function createBlankWorkloadLine(id: string): WorkloadDraftLine {
     requestsPerMonth: "",
     inputTokensPerRequest: "",
     outputTokensPerRequest: "",
-    taskType: "chat",
-    qualityRequirement: "must_stay_frontier",
+    taskType: "",
+    qualityRequirement: "",
     repeatedPrefixPercent: "0",
     batchEligiblePercent: "0",
+    inferredFields: [],
   };
 }
 
 export function createInitialWorkloadDraft(): WorkloadDraft {
   return {
-    version: 1,
+    version: 2,
     description: "",
+    reviewStatus: "none",
     lines: [createBlankWorkloadLine("line-1")],
   };
 }
@@ -76,10 +125,39 @@ export function decodeStoredWorkloadDraft(serialized: string): StoredDraftResult
     return { status: "invalid-json" };
   }
 
+  const legacy = legacyWorkloadDraftSchema.safeParse(value);
+  if (legacy.success) {
+    return {
+      status: "valid",
+      draft: {
+        version: 2,
+        description: legacy.data.description,
+        reviewStatus: "none",
+        lines: legacy.data.lines.map((line) => ({
+          ...line,
+          inferredFields: [],
+        })),
+      },
+    };
+  }
+
   const result = workloadDraftSchema.safeParse(value);
-  return result.success
-    ? { status: "valid", draft: result.data }
-    : { status: "invalid-shape" };
+  if (!result.success) {
+    return { status: "invalid-shape" };
+  }
+  const hasInferredValues = result.data.lines.some(
+    (line) => line.inferredFields.length > 0,
+  );
+  return {
+    status: "valid",
+    draft: {
+      ...result.data,
+      reviewStatus:
+        result.data.reviewStatus === "none" && hasInferredValues
+          ? "pending"
+          : result.data.reviewStatus,
+    },
+  };
 }
 
 function parseNumericInput(
@@ -120,6 +198,33 @@ export type WorkloadValidationResult =
 export function validateWorkloadDraft(
   draft: WorkloadDraft,
 ): WorkloadValidationResult {
+  const choiceErrors: string[] = [];
+  draft.lines.forEach((line, index) => {
+    const lineNumber = index + 1;
+    const provider = modelCatalog.providers.find(
+      (candidate) => candidate.id === line.providerId,
+    );
+    if (!provider) {
+      choiceErrors.push(`Line ${lineNumber}: choose a supported provider.`);
+    }
+    if (
+      !provider?.models.some(
+        (candidate) =>
+          candidate.id === line.modelId && candidate.qualityTier !== null,
+      )
+    ) {
+      choiceErrors.push(
+        `Line ${lineNumber}: choose a supported model for that provider.`,
+      );
+    }
+    if (!line.taskType) {
+      choiceErrors.push(`Line ${lineNumber}: choose a task type.`);
+    }
+    if (!line.qualityRequirement) {
+      choiceErrors.push(`Line ${lineNumber}: choose a quality requirement.`);
+    }
+  });
+
   const numericValues = draft.lines.map((line, index) => {
     const lineNumber = index + 1;
     const errors: string[] = [];
@@ -160,8 +265,8 @@ export function validateWorkloadDraft(
     return { errors, values };
   });
   const inputErrors = numericValues.flatMap((entry) => entry.errors);
-  if (inputErrors.length > 0) {
-    return { success: false, errors: inputErrors };
+  if (choiceErrors.length > 0 || inputErrors.length > 0) {
+    return { success: false, errors: [...choiceErrors, ...inputErrors] };
   }
 
   const result = workloadSchema.safeParse({

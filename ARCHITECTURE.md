@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** Target architecture; the manual multi-line form, versioned local draft, sourced catalog, and pure cost engine are implemented. Plain-English parsing, results, sharing, and lead capture are still pending.
+**Status:** The manual multi-line form, versioned local draft, sourced catalog, pure cost engine, and optional server-side Gemini intake are implemented. The live provider call is unverified because credentials are unavailable; results, sharing, and lead capture are still pending.
 
 ## System diagram
 
@@ -27,9 +27,9 @@ flowchart LR
 
 ## Data flow
 
-1. A visitor creates one or more workload lines manually; the current form keeps its draft in versioned browser storage. The optional intake route is not implemented yet.
-2. The single server-only provider adapter receives bounded input with a 10-second timeout. Its response is parsed against a runtime schema; inferred and unknown values are identified.
-3. The visitor reviews and edits the draft. No cost is calculated until the visitor confirms complete, valid inputs.
+1. A visitor creates workload lines manually or explicitly asks for optional AI intake. Drafts remain in versioned browser storage.
+2. The intake route accepts at most 2,000 description characters and a 16 KiB request body. It requires a valid client IP, applies an atomic per-IP limit (five requests per ten-minute window), and reserves up to $0.02 against the database-enforced $5 UTC-day cap before calling Gemini. The adapter has a 10-second timeout and returns only metered text and usage counts.
+3. Zod validates the provider output against catalog IDs, supported enums, bounded values, and an exact response shape. Unknown values stay blank; inferred values carry field-level badges. The visitor must confirm review before validating the workload. No cost is calculated until all required inputs are complete and valid.
 4. A pure engine reads the selected workload and versioned, officially sourced catalog. It calculates baseline and eligible alternatives, then applies non-overlapping downgrade, cache, batch, and routing scenarios in a documented order.
 5. The results page presents headline spend/savings, per-line reasons, three eligible model choices, assumptions, and an accessible chart with a data-table alternative.
 6. Only after results are visible may the visitor explicitly save/share a report or submit optional contact information. The public report projection excludes email and company data.
@@ -49,8 +49,9 @@ flowchart LR
 
 ## Cost and abuse controls
 
-- The only LLM use is optional plain-English intake. Missing credentials, malformed output, timeouts, rate limits, or the daily cap leave manual entry available.
-- The server enforces a hard $5/day maximum, a 10-second timeout, an input-size limit, and per-IP rate limiting; none is controlled by a public client variable.
+- The only LLM use is optional plain-English intake through the single adapter in `web/src/lib/server/google-gemini.ts`. Missing credentials, malformed output, timeouts, rate limits, or the daily cap leave manual entry available.
+- Supabase RPCs atomically enforce the $5 UTC-day maximum and the per-IP window limit. If a provider call times out or fails before token usage can be verified, the reservation is conservatively retained until the UTC day changes; the user sees an error and can continue manually.
+- The browser warns that the description is sent to Google only after the visitor selects Parse, and warns against including secrets, private prompts, or customer data. API keys and raw IP addresses are never returned to the browser or intentionally logged.
 - Model prices, context-length tiers, cache behavior, batch behavior, and quality placements are recorded with official sources and check dates.
 - Savings are reconciled from sequential, non-overlapping stages. The hypothetical Meterline 20% committed-capacity scenario is labeled separately.
 

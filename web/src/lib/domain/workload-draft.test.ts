@@ -29,6 +29,67 @@ describe("workload draft", () => {
     });
   });
 
+  it("migrates existing version-one drafts without losing their values", () => {
+    const currentLine = createInitialWorkloadDraft().lines[0];
+    const previousLine = {
+      id: currentLine.id,
+      providerId: currentLine.providerId,
+      modelId: currentLine.modelId,
+      requestsPerMonth: currentLine.requestsPerMonth,
+      inputTokensPerRequest: currentLine.inputTokensPerRequest,
+      outputTokensPerRequest: currentLine.outputTokensPerRequest,
+      repeatedPrefixPercent: currentLine.repeatedPrefixPercent,
+      batchEligiblePercent: currentLine.batchEligiblePercent,
+    };
+    const previousDraft = {
+      version: 1,
+      description: "Existing saved note",
+      lines: [
+        {
+          ...previousLine,
+          taskType: "chat",
+          qualityRequirement: "good_enough",
+        },
+      ],
+    };
+    const result = decodeStoredWorkloadDraft(JSON.stringify(previousDraft));
+
+    expect(result.status).toBe("valid");
+    if (result.status !== "valid") {
+      throw new Error("Expected the previous draft to migrate.");
+    }
+    expect(result.draft.version).toBe(2);
+    expect(result.draft.description).toBe("Existing saved note");
+    expect(result.draft.lines[0].inferredFields).toEqual([]);
+  });
+
+  it("requires review for older inferred drafts and preserves confirmation", () => {
+    const draft = createInitialWorkloadDraft();
+    draft.lines[0].inferredFields = ["requestsPerMonth"];
+    draft.lines[0].requestsPerMonth = "40000";
+    const result = decodeStoredWorkloadDraft(
+      JSON.stringify({
+        version: 2,
+        description: draft.description,
+        lines: draft.lines,
+      }),
+    );
+
+    expect(result.status).toBe("valid");
+    if (result.status !== "valid") {
+      throw new Error("Expected the inferred draft to restore.");
+    }
+    expect(result.draft.reviewStatus).toBe("pending");
+    const confirmed = decodeStoredWorkloadDraft(
+      JSON.stringify({ ...draft, reviewStatus: "reviewed" }),
+    );
+    expect(confirmed.status).toBe("valid");
+    if (confirmed.status !== "valid") {
+      throw new Error("Expected the confirmed draft to restore.");
+    }
+    expect(confirmed.draft.reviewStatus).toBe("reviewed");
+  });
+
   it("converts percentages to shares and excludes the private draft note", () => {
     const draft = createInitialWorkloadDraft();
     draft.description = "We run a support bot with long system prompts.";
@@ -37,6 +98,8 @@ describe("workload draft", () => {
       requestsPerMonth: "40000",
       inputTokensPerRequest: "1200",
       outputTokensPerRequest: "300",
+      taskType: "chat",
+      qualityRequirement: "good_enough",
       repeatedPrefixPercent: "25",
       batchEligiblePercent: "12.5",
     };
@@ -64,6 +127,8 @@ describe("workload draft", () => {
       requestsPerMonth: "many",
       inputTokensPerRequest: "",
       outputTokensPerRequest: "-3",
+      taskType: "chat",
+      qualityRequirement: "good_enough",
       repeatedPrefixPercent: "101",
     };
 

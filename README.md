@@ -2,7 +2,7 @@
 
 This project is building a free web app that estimates LLM workload costs and compares defensible ways to reduce them. It is for engineers and founders who pay for LLM APIs and want an auditable estimate before they change models or routing.
 
-**Status:** The local foundation, source-dated catalog, deterministic cost engine, and accessible manual workload form are ready. The form saves a versioned draft in this browser only; it is not yet connected to the results UI. Plain-English intake, GitHub CI confirmation, a connected backend, real email, and deployment are not yet claimed.
+**Status:** The local foundation, source-dated catalog, deterministic cost engine, accessible manual workload form, and optional plain-English intake flow are implemented. The intake requires Google AI Studio and Supabase credentials; without them, manual entry remains available. Results, report sharing, lead capture, real email, GitHub CI confirmation, and deployment are not yet claimed.
 
 **Live URL:** Not deployed. Deployment requires the candidate's standing approval and Vercel access.
 
@@ -15,7 +15,7 @@ npm --prefix web ci
 npm --prefix web run dev
 ```
 
-The app must support manual analysis without service credentials. Add local settings to ignored `web/.env.local`, using the root `.env.example` as the names-only template. See [environment configuration](docs/agent-notes/PROJECT_CONTEXT.md#environment-variables); never put credentials in the client or commit them.
+Manual entry works without service credentials. AI intake additionally requires the server-only `GOOGLE_AI_STUDIO_API_KEY`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` settings in ignored `web/.env.local`, using the root `.env.example` as the names-only template. The intake sends the description to Google only when the visitor chooses Parse; the interface warns against including secrets, private prompts, or customer data. See [environment configuration](docs/agent-notes/PROJECT_CONTEXT.md#environment-variables); never put credentials in the client or commit them.
 
 Run `npm --prefix web run check:env` to check required settings without printing their values, and `npm --prefix web run check:prices` to detect stale price rows. Apply the Supabase schema from [`supabase/migrations/20261216000000_initial_schema.sql`](supabase/migrations/20261216000000_initial_schema.sql) in the Supabase SQL Editor when a project is available.
 

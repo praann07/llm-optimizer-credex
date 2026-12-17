@@ -175,8 +175,8 @@ export default function Home() {
       <footer className="site-footer" id="build-status">
         <span className="footer-brand">meterline / cost optimizer</span>
         <span className="footer-status">
-          Early build <span aria-hidden="true">·</span> Manual input and
-          deterministic cost engine
+          Early build <span aria-hidden="true">·</span> Manual input, optional
+          AI intake, and deterministic cost engine
         </span>
       </footer>
     </div>

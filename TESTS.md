@@ -2,17 +2,19 @@
 
 The current suite covers workload validation, secret-safe environment checks,
 catalog structure, official price-source metadata, provider-tier coverage,
-price freshness, 18 deterministic cost-engine cases, four workload-draft
-validation/persistence-format cases, and one component test for storage-write
-failure. Intake, daily-cap, PII-projection, and report-flow tests are still
-pending.
+price freshness, 18 deterministic cost-engine cases, workload-draft
+validation/version migration, strict intake output validation, the mocked
+Gemini adapter, atomic rate-limit/daily-cap handling, and AI-to-manual fallback.
+Report-sharing and public-PII-projection tests remain pending with those
+features.
 
 ## Required coverage before submission
 
 - At least 12 deterministic cost-engine tests, including a no-double-count
   invariant.
-- Intake tests for garbage input, prompt injection, invalid schema output,
-  timeout, and daily-cap behavior.
+- Intake tests for garbage input, prompt injection boundaries, invalid schema
+  output, timeout, rate limit, daily-cap behavior, and AI-disabled manual
+  fallback.
 - Privacy projection and report-flow tests.
 
 ## Run
@@ -32,7 +34,10 @@ npm --prefix web run check:prices
 | [`web/scripts/check-pricing-freshness.test.mjs`](web/scripts/check-pricing-freshness.test.mjs) | Seven-day boundary, stale rows, future dates, and invalid dates | Passing locally |
 | [`web/src/lib/domain/cost-engine.test.ts`](web/src/lib/domain/cost-engine.test.ts) | Baseline pricing, quality gating, length tiers, cache-write assumptions, batch segmentation, routing, capacity scenario, and reconciliation | Passing locally |
 | [`web/src/lib/domain/workload-draft.test.ts`](web/src/lib/domain/workload-draft.test.ts) | Versioned local draft decoding, safe numeric conversion, percentages, and invalid input feedback | Passing locally |
-| [`web/src/components/workload-form.test.tsx`](web/src/components/workload-form.test.tsx) | Retains edited fields in memory when local storage writes fail | Passing locally |
+| [`web/src/lib/domain/intake.test.ts`](web/src/lib/domain/intake.test.ts) | Strict response shape, catalog IDs, unknown values, and inferred-field consistency | Passing locally |
+| [`web/src/lib/server/google-gemini.test.ts`](web/src/lib/server/google-gemini.test.ts) | Instruction/data separation, metered usage extraction, and timeout mapping with mocked fetch | Passing locally |
+| [`web/src/lib/server/intake-handler.test.ts`](web/src/lib/server/intake-handler.test.ts) | Input caps, AI-off path, atomic rate/cap denial, settlement, invalid output, and fail-closed behavior | Passing locally |
+| [`web/src/components/workload-form.test.tsx`](web/src/components/workload-form.test.tsx) | Storage failure, inferred badges, review-before-validation, and manual fallback | Passing locally |
 
 Manual browser check on 2026-12-16: entered the PDF's sample workload sentence,
 validated a complete line, added an incomplete second line to confirm readable

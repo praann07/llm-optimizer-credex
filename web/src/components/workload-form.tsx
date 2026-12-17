@@ -9,6 +9,9 @@ import {
   type TaskType,
 } from "@/lib/domain/workload";
 import {
+  intakeSuccessSchema,
+} from "@/lib/domain/intake";
+import {
   createBlankWorkloadLine,
   createInitialWorkloadDraft,
   decodeStoredWorkloadDraft,
@@ -19,6 +22,11 @@ import {
 } from "@/lib/domain/workload-draft";
 
 type StorageStatus = "loading" | "saved" | "unavailable" | "recovery";
+type IntakeStatus =
+  | { kind: "idle" }
+  | { kind: "loading" }
+  | { kind: "review" }
+  | { kind: "error"; message: string };
 
 const taskTypeLabels: Record<TaskType, string> = {
   chat: "Chat",
@@ -48,7 +56,7 @@ function localSaveMessage(status: StorageStatus): string {
     case "loading":
       return "Restoring your local draft…";
     case "saved":
-      return "Draft saved in this browser only. No account or network request.";
+      return "Draft saved in this browser only.";
     case "recovery":
       return "A saved draft could not be read. Your current inputs are safe; editing will start a fresh local draft.";
     case "unavailable":
@@ -71,6 +79,9 @@ export function WorkloadForm() {
     | { success: false; errors: string[] }
     | null
   >(null);
+  const [intakeStatus, setIntakeStatus] = useState<IntakeStatus>({
+    kind: "idle",
+  });
 
   useEffect(() => {
     let status: StorageStatus = "saved";
@@ -113,7 +124,11 @@ export function WorkloadForm() {
 
   const updateDraft = (nextDraft: WorkloadDraft) => {
     setHasEdited(true);
-    setDraft(nextDraft);
+    setDraft({
+      ...nextDraft,
+      reviewStatus:
+        draft.reviewStatus === "none" ? nextDraft.reviewStatus : "pending",
+    });
     setValidation(null);
   };
 
@@ -124,13 +139,110 @@ export function WorkloadForm() {
     updateDraft({
       ...draft,
       lines: draft.lines.map((line, lineIndex) =>
-        lineIndex === index ? { ...line, ...changes } : line,
+        lineIndex === index
+          ? {
+              ...line,
+              ...changes,
+              inferredFields: line.inferredFields.filter(
+                (field) => !(field in changes),
+              ),
+            }
+          : line,
       ),
     });
   };
 
+  const handleIntake = async () => {
+    setIntakeStatus({ kind: "loading" });
+    try {
+      const response = await fetch("/api/intake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description: draft.description }),
+      });
+      const payload: unknown = await response.json();
+      const parsed = intakeSuccessSchema.safeParse(payload);
+      if (!response.ok || !parsed.success) {
+        const code =
+          typeof payload === "object" &&
+          payload !== null &&
+          "code" in payload &&
+          typeof payload.code === "string"
+            ? payload.code
+            : "";
+        const messages: Record<string, string> = {
+          AI_DISABLED:
+            "AI intake is not configured. You can still complete the manual form.",
+          RATE_LIMITED:
+            "AI intake is temporarily rate-limited. You can continue with the manual form.",
+          DAILY_CAP_REACHED:
+            "Today's AI intake budget is used up. You can continue with the manual form.",
+          INTAKE_UNAVAILABLE:
+            "AI intake is temporarily unavailable. You can continue with the manual form.",
+          PROVIDER_TIMEOUT:
+            "AI intake took too long. You can retry later or use the manual form.",
+          PROVIDER_ERROR:
+            "AI intake could not parse that description. Please review it or use the manual form.",
+        };
+        setIntakeStatus({
+          kind: "error",
+          message:
+            messages[code] ??
+            "AI intake could not parse that description. Please use the manual form.",
+        });
+        return;
+      }
+
+      const lines: WorkloadDraftLine[] = parsed.data.draft.lines.map(
+        (line) => ({
+          id: window.crypto.randomUUID(),
+          providerId: line.providerId ?? "",
+          modelId: line.modelId ?? "",
+          requestsPerMonth:
+            line.requestsPerMonth === null
+              ? ""
+              : String(line.requestsPerMonth),
+          inputTokensPerRequest:
+            line.inputTokensPerRequest === null
+              ? ""
+              : String(line.inputTokensPerRequest),
+          outputTokensPerRequest:
+            line.outputTokensPerRequest === null
+              ? ""
+              : String(line.outputTokensPerRequest),
+          taskType: line.taskType ?? "",
+          qualityRequirement: line.qualityRequirement ?? "",
+          repeatedPrefixPercent:
+            line.repeatedPrefixPercent === null
+              ? ""
+              : String(line.repeatedPrefixPercent),
+          batchEligiblePercent:
+            line.batchEligiblePercent === null
+              ? ""
+              : String(line.batchEligiblePercent),
+          inferredFields: line.inferredFields,
+        }),
+      );
+      updateDraft({ ...draft, lines, reviewStatus: "pending" });
+      setIntakeStatus({ kind: "review" });
+    } catch {
+      setIntakeStatus({
+        kind: "error",
+        message:
+          "Could not reach AI intake. Your description is still here; you can use the manual form.",
+      });
+    }
+  };
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (draft.reviewStatus === "pending") {
+      setValidation({
+        success: false,
+        errors: ["Review the AI-filled values before validating the workload."],
+      });
+      return;
+    }
     const result = validateWorkloadDraft(draft);
     setValidation(
       result.success
@@ -174,8 +286,8 @@ export function WorkloadForm() {
         <p className="eyebrow">START WITH THE WORKLOAD</p>
         <h2 id="workload-title">Make the estimate yours.</h2>
         <p>
-          Add one line for each model and task. Your draft stays in this
-          browser; it is not sent to a service.
+          Add one line for each model and task. Use the optional AI intake to
+          prefill the form, or enter every value yourself.
         </p>
       </div>
 
@@ -188,12 +300,12 @@ export function WorkloadForm() {
       >
         <div className="workload-description">
           <label htmlFor="workload-description">
-            Describe the workload in plain English{" "}
-            <span className="optional-label">Optional draft note</span>
+            Describe the workload in plain English
           </label>
           <p id="workload-description-help">
-            You can enter a note while filling the manual form. Intake parsing
-            is not enabled yet; this text is saved only in this browser.
+            AI intake is optional. When you choose Parse, this text is sent to
+            Google Gemini to identify workload fields. Do not include API keys,
+            private prompts, or customer data.
           </p>
           <textarea
             id="workload-description"
@@ -209,7 +321,53 @@ export function WorkloadForm() {
           <span className="character-count">
             {draft.description.length} / 2,000 characters
           </span>
+          <div className="intake-action-row">
+            <button
+              className="button button-secondary"
+              disabled={
+                intakeStatus.kind === "loading" ||
+                draft.description.trim().length === 0
+              }
+              onClick={handleIntake}
+              type="button"
+            >
+              {intakeStatus.kind === "loading"
+                ? "Parsing workload…"
+                : "Parse with AI"}
+            </button>
+            <p aria-live="polite" className="intake-status" role="status">
+              {intakeStatus.kind === "review" &&
+                "Draft filled. Check every value and every inferred badge before continuing."}
+              {intakeStatus.kind === "error" && intakeStatus.message}
+            </p>
+          </div>
         </div>
+
+        {draft.reviewStatus !== "none" && (
+          <div className="validation-message validation-review">
+            <strong>Review the AI-filled fields</strong>
+            <p>
+              Values marked Inferred are estimates, not confirmed facts.
+              Unknown values are left blank. Editing a field removes its badge.
+            </p>
+            {draft.reviewStatus === "pending" && (
+              <button
+                className="button button-secondary"
+                onClick={() => {
+                  setHasEdited(true);
+                  setDraft({ ...draft, reviewStatus: "reviewed" });
+                  setValidation(null);
+                }}
+                type="button"
+              >
+                I reviewed these values
+              </button>
+            )}
+            {draft.reviewStatus === "reviewed" && (
+              <span role="status">Review confirmed. You can validate below.</span>
+            )}
+          </div>
+        )}
 
         <div className="workload-lines-heading">
           <div>
@@ -253,7 +411,12 @@ export function WorkloadForm() {
 
               <div className="workload-fields">
                 <div className="form-field">
-                  <label htmlFor={inputId(line.id, "provider")}>Provider</label>
+                  <label htmlFor={inputId(line.id, "provider")}>
+                    Provider
+                    {line.inferredFields.includes("providerId") && (
+                      <span className="inferred-badge">Inferred</span>
+                    )}
+                  </label>
                   <select
                     id={inputId(line.id, "provider")}
                     onChange={(event) => {
@@ -271,6 +434,7 @@ export function WorkloadForm() {
                     }}
                     value={line.providerId}
                   >
+                    <option value="">Choose a provider</option>
                     {modelCatalog.providers.map((candidate) => (
                       <option key={candidate.id} value={candidate.id}>
                         {candidate.name}
@@ -280,7 +444,12 @@ export function WorkloadForm() {
                 </div>
 
                 <div className="form-field">
-                  <label htmlFor={inputId(line.id, "model")}>Current model</label>
+                  <label htmlFor={inputId(line.id, "model")}>
+                    Current model
+                    {line.inferredFields.includes("modelId") && (
+                      <span className="inferred-badge">Inferred</span>
+                    )}
+                  </label>
                   <select
                     id={inputId(line.id, "model")}
                     onChange={(event) =>
@@ -288,6 +457,7 @@ export function WorkloadForm() {
                     }
                     value={line.modelId}
                   >
+                    <option value="">Choose a model</option>
                     {eligibleModels.map((model) => (
                       <option key={model.id} value={model.id}>
                         {model.displayName} · {model.qualityTier}
@@ -299,6 +469,9 @@ export function WorkloadForm() {
                 <div className="form-field">
                   <label htmlFor={inputId(line.id, "requests")}>
                     Requests per month
+                    {line.inferredFields.includes("requestsPerMonth") && (
+                      <span className="inferred-badge">Inferred</span>
+                    )}
                   </label>
                   <input
                     id={inputId(line.id, "requests")}
@@ -317,6 +490,9 @@ export function WorkloadForm() {
                 <div className="form-field">
                   <label htmlFor={inputId(line.id, "input-tokens")}>
                     Average input tokens / request
+                    {line.inferredFields.includes("inputTokensPerRequest") && (
+                      <span className="inferred-badge">Inferred</span>
+                    )}
                   </label>
                   <input
                     id={inputId(line.id, "input-tokens")}
@@ -335,6 +511,9 @@ export function WorkloadForm() {
                 <div className="form-field">
                   <label htmlFor={inputId(line.id, "output-tokens")}>
                     Average output tokens / request
+                    {line.inferredFields.includes("outputTokensPerRequest") && (
+                      <span className="inferred-badge">Inferred</span>
+                    )}
                   </label>
                   <input
                     id={inputId(line.id, "output-tokens")}
@@ -351,7 +530,12 @@ export function WorkloadForm() {
                 </div>
 
                 <div className="form-field">
-                  <label htmlFor={inputId(line.id, "task")}>Task type</label>
+                  <label htmlFor={inputId(line.id, "task")}>
+                    Task type
+                    {line.inferredFields.includes("taskType") && (
+                      <span className="inferred-badge">Inferred</span>
+                    )}
+                  </label>
                   <select
                     id={inputId(line.id, "task")}
                     onChange={(event) => {
@@ -361,6 +545,7 @@ export function WorkloadForm() {
                     }}
                     value={line.taskType}
                   >
+                    <option value="">Choose a task type</option>
                     {taskTypes.map((taskType) => (
                       <option key={taskType} value={taskType}>
                         {taskTypeLabels[taskType]}
@@ -372,6 +557,9 @@ export function WorkloadForm() {
                 <div className="form-field">
                   <label htmlFor={inputId(line.id, "quality")}>
                     Quality requirement
+                    {line.inferredFields.includes("qualityRequirement") && (
+                      <span className="inferred-badge">Inferred</span>
+                    )}
                   </label>
                   <select
                     id={inputId(line.id, "quality")}
@@ -384,6 +572,7 @@ export function WorkloadForm() {
                     }}
                     value={line.qualityRequirement}
                   >
+                    <option value="">Choose a quality requirement</option>
                     {qualityRequirements.map((requirement) => (
                       <option key={requirement} value={requirement}>
                         {qualityLabels[requirement]}
@@ -395,6 +584,9 @@ export function WorkloadForm() {
                 <div className="form-field">
                   <label htmlFor={inputId(line.id, "repeated-prefix")}>
                     Repeated input prefix
+                    {line.inferredFields.includes("repeatedPrefixPercent") && (
+                      <span className="inferred-badge">Inferred</span>
+                    )}
                   </label>
                   <div className="input-with-suffix">
                     <input
@@ -417,6 +609,9 @@ export function WorkloadForm() {
                 <div className="form-field">
                   <label htmlFor={inputId(line.id, "batch-share")}>
                     Requests that can wait up to 24 hours
+                    {line.inferredFields.includes("batchEligiblePercent") && (
+                      <span className="inferred-badge">Inferred</span>
+                    )}
                   </label>
                   <div className="input-with-suffix">
                     <input
