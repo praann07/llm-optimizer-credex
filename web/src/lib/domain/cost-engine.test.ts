@@ -286,6 +286,12 @@ describe("calculateWorkloadCost", () => {
     expect(result.totals.baselineMonthlyCost).toBeCloseTo(
       result.lines.reduce((sum, line) => sum + line.stages.baseline, 0),
     );
+    expect(result.totals.savingsByLever.total).toBeCloseTo(
+      result.totals.totalModeledSavings,
+    );
+    expect(result.totals.savingsByLever.downgrade).toBeCloseTo(
+      result.lines.reduce((sum, line) => sum + line.savings.downgrade, 0),
+    );
     expect(result.assumptions.cacheBatchPolicy).toContain("disjoint");
     expect(result.assumptions.cacheWarmup).toContain("initial cache write");
     expect(result.assumptions.meterlineCommittedCapacityDiscount).toBe(0.2);

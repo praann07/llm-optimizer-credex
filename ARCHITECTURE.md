@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** The manual multi-line form, versioned local draft, sourced catalog, pure cost engine, and optional server-side Gemini intake are implemented. The live provider call is unverified because credentials are unavailable; results, sharing, and lead capture are still pending.
+**Status:** The manual multi-line form, versioned local draft, sourced catalog, pure cost engine, optional server-side Gemini intake, and deterministic results panel are implemented. The live provider call is unverified because credentials are unavailable; sharing and lead capture are still pending.
 
 ## System diagram
 
@@ -31,8 +31,8 @@ flowchart LR
 2. The intake route accepts at most 2,000 description characters and a 16 KiB request body. It requires a valid client IP, applies an atomic per-IP limit (five requests per ten-minute window), and reserves up to $0.02 against the database-enforced $5 UTC-day cap before calling Gemini. The adapter has a 10-second timeout and returns only metered text and usage counts.
 3. Zod validates the provider output against catalog IDs, supported enums, bounded values, and an exact response shape. Unknown values stay blank; inferred values carry field-level badges. The visitor must confirm review before validating the workload. No cost is calculated until all required inputs are complete and valid.
 4. A pure engine reads the selected workload and versioned, officially sourced catalog. It calculates baseline and eligible alternatives, then applies non-overlapping downgrade, cache, batch, and routing scenarios in a documented order.
-5. The results page presents headline spend/savings, per-line reasons, three eligible model choices, assumptions, and an accessible chart with a data-table alternative.
-6. Only after results are visible may the visitor explicitly save/share a report or submit optional contact information. The public report projection excludes email and company data.
+5. The results panel presents headline spend/savings, per-line cost progression, three eligible model choices, source links, assumptions, and an accessible lever chart with a data-table alternative. Under-$50 and over-$1,000 states are explicit; their signup/contact controls remain inactive until lead capture is implemented.
+6. Once connected, only after results are visible may the visitor explicitly save/share a report or submit optional contact information. The public report projection excludes email and company data.
 
 ## Stack and boundaries
 

@@ -73,7 +73,7 @@ type CostStages = {
   afterRouting: number;
 };
 
-type LeverSavings = {
+export type CostEngineLeverSavings = {
   downgrade: number;
   caching: number;
   batch: number;
@@ -90,7 +90,7 @@ export type CostEngineLineResult = {
   routingModel: ModelSummary | null;
   topOptions: Array<ModelSummary & { monthlyCost: number }>;
   stages: CostStages;
-  savings: LeverSavings;
+  savings: CostEngineLeverSavings;
   routedShare: number;
   batchRequestedShare: number;
   batchAppliedShare: number;
@@ -118,6 +118,7 @@ export type CostEngineResult = {
     optimizedMonthlyCost: number;
     totalModeledSavings: number;
     annualizedModeledSavings: number;
+    savingsByLever: CostEngineLeverSavings;
     committedCapacityMonthlyCost: number;
     committedCapacitySavings: number;
   };
@@ -484,7 +485,7 @@ function calculateLine(
     }
   }
 
-  const savings: LeverSavings = {
+  const savings: CostEngineLeverSavings = {
     downgrade: baselineCost - afterDowngrade,
     caching: afterDowngrade - afterCaching,
     batch: afterCaching - afterBatch,
@@ -570,6 +571,22 @@ export function calculateWorkloadCost(
     0,
   );
   const totalModeledSavings = baselineMonthlyCost - optimizedMonthlyCost;
+  const savingsByLever = lines.reduce<CostEngineLeverSavings>(
+    (total, line) => ({
+      downgrade: total.downgrade + line.savings.downgrade,
+      caching: total.caching + line.savings.caching,
+      batch: total.batch + line.savings.batch,
+      routing: total.routing + line.savings.routing,
+      total: total.total + line.savings.total,
+    }),
+    {
+      downgrade: 0,
+      caching: 0,
+      batch: 0,
+      routing: 0,
+      total: 0,
+    },
+  );
   const committedCapacityDiscount =
     COST_ENGINE_ASSUMPTIONS.meterlineCommittedCapacityDiscount;
   const annualizedModeledSavings = totalModeledSavings * 12;
@@ -582,6 +599,7 @@ export function calculateWorkloadCost(
     !Number.isFinite(optimizedMonthlyCost) ||
     !Number.isFinite(totalModeledSavings) ||
     !Number.isFinite(annualizedModeledSavings) ||
+    Object.values(savingsByLever).some((amount) => !Number.isFinite(amount)) ||
     !Number.isFinite(committedCapacityMonthlyCost) ||
     !Number.isFinite(committedCapacitySavings)
   ) {
@@ -599,6 +617,7 @@ export function calculateWorkloadCost(
       optimizedMonthlyCost,
       totalModeledSavings,
       annualizedModeledSavings,
+      savingsByLever,
       committedCapacityMonthlyCost,
       committedCapacitySavings,
     },

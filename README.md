@@ -2,7 +2,7 @@
 
 This project is building a free web app that estimates LLM workload costs and compares defensible ways to reduce them. It is for engineers and founders who pay for LLM APIs and want an auditable estimate before they change models or routing.
 
-**Status:** The local foundation, source-dated catalog, deterministic cost engine, accessible manual workload form, and optional plain-English intake flow are implemented. The intake requires Google AI Studio and Supabase credentials; without them, manual entry remains available. Results, report sharing, lead capture, real email, GitHub CI confirmation, and deployment are not yet claimed.
+**Status:** The local foundation, source-dated catalog, deterministic cost engine, accessible manual workload form, optional plain-English intake, and per-line results view are implemented. The intake requires Google AI Studio and Supabase credentials; without them, manual entry remains available. The under-$50 price-alert and over-$1,000 Meterline contact controls are intentionally inactive until lead capture is implemented. Report sharing, lead storage, real email, GitHub CI confirmation, and deployment are not yet claimed.
 
 **Live URL:** Not deployed. Deployment requires the candidate's standing approval and Vercel access.
 

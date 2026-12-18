@@ -27,6 +27,7 @@ describe("WorkloadForm", () => {
 
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    window.localStorage.clear();
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -208,5 +209,62 @@ describe("WorkloadForm", () => {
       (button) => button.textContent === "Validate workload",
     );
     expect(manualButton?.disabled).toBe(false);
+  });
+
+  it("calculates a valid manual workload and renders its results", async () => {
+    await act(async () => root.render(<WorkloadForm />));
+
+    const inputSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    const selectSetter = Object.getOwnPropertyDescriptor(
+      HTMLSelectElement.prototype,
+      "value",
+    )?.set;
+    if (!inputSetter || !selectSetter) {
+      throw new Error("Browser form value setters are unavailable.");
+    }
+
+    for (const [selector, value] of [
+      ['#line-1-requests', "1000"],
+      ['#line-1-input-tokens', "1000"],
+      ['#line-1-output-tokens', "1000"],
+    ]) {
+      const input = container.querySelector<HTMLInputElement>(selector);
+      if (!input) {
+        throw new Error(`The workload field ${selector} is missing.`);
+      }
+      await act(async () => {
+        inputSetter.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+
+    for (const [selector, value] of [
+      ["#line-1-task", "chat"],
+      ["#line-1-quality", "must_stay_frontier"],
+    ]) {
+      const select = container.querySelector<HTMLSelectElement>(selector);
+      if (!select) {
+        throw new Error(`The workload field ${selector} is missing.`);
+      }
+      await act(async () => {
+        selectSetter.call(select, value);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+
+    const validateButton = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Validate workload",
+    );
+    if (!validateButton) {
+      throw new Error("The manual validation button is missing.");
+    }
+    await act(async () => validateButton.click());
+
+    expect(container.querySelector(".results-panel")).not.toBeNull();
+    expect(container.textContent).toContain("$48.00");
+    expect(container.textContent).toContain("under $50 per month");
   });
 });

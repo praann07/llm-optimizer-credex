@@ -2,6 +2,11 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { modelCatalog } from "@/lib/catalog/catalog";
+import { ResultsPanel } from "@/components/results-panel";
+import {
+  calculateWorkloadCost,
+  type CostEngineResult,
+} from "@/lib/domain/cost-engine";
 import {
   qualityRequirements,
   taskTypes,
@@ -79,6 +84,7 @@ export function WorkloadForm() {
     | { success: false; errors: string[] }
     | null
   >(null);
+  const [costResult, setCostResult] = useState<CostEngineResult | null>(null);
   const [intakeStatus, setIntakeStatus] = useState<IntakeStatus>({
     kind: "idle",
   });
@@ -130,6 +136,7 @@ export function WorkloadForm() {
         draft.reviewStatus === "none" ? nextDraft.reviewStatus : "pending",
     });
     setValidation(null);
+    setCostResult(null);
   };
 
   const updateLine = (
@@ -244,11 +251,31 @@ export function WorkloadForm() {
       return;
     }
     const result = validateWorkloadDraft(draft);
-    setValidation(
-      result.success
-        ? { success: true, lineCount: result.workload.lines.length }
-        : { success: false, errors: result.errors },
-    );
+    if (!result.success) {
+      setCostResult(null);
+      setValidation({ success: false, errors: result.errors });
+      return;
+    }
+
+    try {
+      const calculated = calculateWorkloadCost(result.workload);
+      setCostResult(calculated);
+      setValidation({
+        success: true,
+        lineCount: result.workload.lines.length,
+      });
+    } catch (error) {
+      if (!(error instanceof TypeError) && !(error instanceof RangeError)) {
+        throw error;
+      }
+      setCostResult(null);
+      setValidation({
+        success: false,
+        errors: [
+          `Unable to calculate this workload: ${error.message}`,
+        ],
+      });
+    }
   };
 
   const addLine = () => {
@@ -648,8 +675,8 @@ export function WorkloadForm() {
         {validation?.success === true && (
           <p className="validation-message validation-success" role="status">
             {validation.lineCount} workload line
-            {validation.lineCount === 1 ? "" : "s"} passed validation. Cost
-            results are the next step.
+            {validation.lineCount === 1 ? "" : "s"} validated. The modeled
+            estimate is shown below.
           </p>
         )}
 
@@ -662,6 +689,8 @@ export function WorkloadForm() {
           {localSaveMessage(storageStatus)}
         </p>
       </form>
+
+      {costResult && <ResultsPanel result={costResult} />}
     </section>
   );
 }
