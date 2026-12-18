@@ -18,7 +18,7 @@ Hours are placeholders for candidate confirmation. Entries must be reconciled wi
 
 ## Day 3 — 2026-12-18
 **Hours worked:** [Candidate confirmation required]
-**Shipped today:** [Record from git log after work is complete.]
+**Shipped today:** Transparent results panel: per-workload cost, savings, confidence and reasoning shown next to the catalog sources. 58 tests pass.
 **Learned:** [Record an observed lesson.]
 **Stuck on:** [Record actual blocker or "None."]
 **Tomorrow:** [Record next milestone.]
